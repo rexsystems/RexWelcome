@@ -51,6 +51,16 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing tag=$TAG version=$VERSION"
 
+      # mc-publish skips Modrinth without an error when the token is empty.
+      - name: Check the Modrinth token
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          if [ -z "$MODRINTH_TOKEN" ]; then
+            echo "::error::MODRINTH_TOKEN is not available to this repository"
+            exit 1
+          fi
+
       - name: Build with Maven
         run: |
           mvn -B -ntp clean package \
@@ -59,10 +69,16 @@ jobs:
 
       - name: Locate built JAR
         id: jar
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           JAR=$(ls target/*.jar | grep -v 'original-' | grep -v 'sources' | grep -v 'javadoc' | head -n 1)
           if [ -z "$JAR" ]; then
             echo "::error::No JAR found in target/"
+            exit 1
+          fi
+          if ! unzip -p "$JAR" plugin.yml | tr -d '\r' | grep -qF "version: '$VERSION'"; then
+            echo "::error::plugin.yml in $JAR does not say version $VERSION"
             exit 1
           fi
           echo "path=$JAR" >> "$GITHUB_OUTPUT"
@@ -111,3 +127,22 @@ jobs:
           retry-attempts: 2
           retry-delay: 10000
           fail-mode: fail
+
+      - name: Verify the jar on Modrinth
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          JAR: ${{ steps.jar.outputs.path }}
+        run: |
+          WANT=$(sha512sum "$JAR" | cut -d' ' -f1)
+          for attempt in 1 2 3 4 5 6; do
+            GOT=$(curl -fsS -A "rexsystems/RexWelcome release workflow" \
+              https://api.modrinth.com/v2/project/rexwelcome/version \
+              | jq -r --arg v "$VERSION" '[.[] | select(.version_number == $v) | .files[] | select(.primary) | .hashes.sha512] | join(" ")' || true)
+            if [ "$GOT" = "$WANT" ]; then
+              echo "Modrinth serves the jar built here."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Modrinth does not serve the jar built here for $VERSION (found: ${GOT:-nothing})"
+          exit 1
