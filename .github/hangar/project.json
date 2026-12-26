@@ -1,0 +1,26 @@
+{
+  "name": "RexWelcome",
+  "repo": "rexsystems/RexWelcome",
+  "description": "A simple but powerful welcome message plugin",
+  "category": "chat",
+  "keywords": [
+    "welcome",
+    "join",
+    "titles",
+    "motd"
+  ],
+  "tags": [
+    "SUPPORTS_FOLIA"
+  ],
+  "files": [
+    {
+      "glob": "target/*.jar",
+      "platforms": [
+        "PAPER"
+      ]
+    }
+  ],
+  "min_versions": {
+    "PAPER": "1.20.4"
+  }
+}
